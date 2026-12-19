@@ -24,6 +24,9 @@ try {
     & $venvPython app.py doctor
     if ($LASTEXITCODE -ne 0) { throw 'Application checks failed.' }
     Write-Host '[5/5] Ready: DNS Tunnel Observatory' -ForegroundColor Green
-    Write-Host 'New installations contain no trained models. Use the dashboard Setup page for training commands.'
+    if (-not ((Test-Path -LiteralPath 'models/random_forest.pkl') -and
+              (Test-Path -LiteralPath 'models/scaler.pkl'))) {
+        Write-Host 'Use the dashboard Setup page to train the detection models.'
+    }
     if (-not $NoLaunch) { & (Join-Path $PSScriptRoot 'launch.ps1') }
 } finally { Pop-Location }

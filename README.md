@@ -7,6 +7,25 @@ in **Capture-Held-Out Evaluation of Random Forest and LSTM Models for DNS
 Tunneling Detection**. The benchmark uses CIC-Bell-DNS-EXF-2021 stateless CSVs.
 The Windows application uses seven engineered features for DNS queries.
 
+### Desktop installer
+
+Run this in PowerShell to download and run the Windows installer from GitHub.
+
+```powershell
+irm https://raw.githubusercontent.com/praveenrajasneo/dns-tunneling-detection/main/install-desktop.ps1 | iex
+```
+
+Build `dist/DNS-Tunnel-Observatory-Setup.exe` with `.\build_windows.ps1`. The
+installer uses Python 3.10–3.12 from PATH and installs dependencies into the app's
+private virtual environment. It creates a **DNS Tunnel Observatory** shortcut
+in the Windows Start menu. Use `-IncludeLocalModels` when building a private
+installer containing the trained models from this workspace.
+
+The desktop launcher opens **Live monitor**. Select an adapter or keep **System default**,
+and press **Start monitoring**. Use **Stop monitoring** when finished. **Exit app**
+in the Windows notification area closes the dashboard server and ends capture.
+Npcap and adapter capture permission are required on Windows.
+
 ```powershell
 # 01 Install dependencies into .venv and open the dashboard
 .\setup.ps1
@@ -27,7 +46,7 @@ clear readiness information and training commands.
 
 Start in **Analyze traffic** to check a single domain, paste a list, or upload a
 CSV or packet capture. **Findings** lets you search and export results, **Live monitor**
-tracks the local log, and **Setup** shows model status and training commands.
+starts and stops passive monitoring, and **Setup** shows model status and training commands.
 The primary benchmark is available in **Research**. The detailed research dashboard
 is also available with `streamlit run research_dashboard.py`.
 The current application entry points are at the repository root. The original

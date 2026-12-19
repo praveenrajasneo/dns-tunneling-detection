@@ -3,6 +3,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Event
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from features import update_temporal
@@ -137,6 +139,73 @@ class RuntimeWorkflowTests(unittest.TestCase):
             self.assertFalse(app.exception)
             self.assertEqual(app.dataframe[0].value['Domain'].tolist(), ['www.google.com'])
             self.assertEqual(app.dataframe[0].value['Verdict'].tolist(), ['Trusted domain'])
+
+    def test_monitor_starts_only_one_capture_and_stops_it(self):
+        from live_monitor import LiveMonitor
+
+        started = Event()
+
+        def run_capture(*, local_only, stop_event, on_started, **kwargs):
+            self.assertTrue(local_only)
+            on_started()
+            started.set()
+            if not stop_event.wait(3):
+                raise TimeoutError('Monitor did not signal the capture thread to stop.')
+
+        with (patch('live_monitor.DetectionPipeline') as pipeline,
+              patch('live_monitor.EventStore')):
+            capture = pipeline.return_value.process_live
+            capture.side_effect = run_capture
+            monitor = LiveMonitor()
+            monitor.start(None, .75, False)
+            try:
+                self.assertTrue(started.wait(2))
+                self.assertEqual(monitor.status(), ('Monitoring', None))
+                monitor.start(None, .75, False)
+                self.assertEqual(capture.call_count, 1)
+            finally:
+                monitor.stop()
+                monitor._thread.join(3)
+            self.assertEqual(monitor.status(), ('Stopped', None))
+
+    def test_live_log_excludes_offline_analysis(self):
+        from event_store import EventStore, recent_events
+
+        detector = self.detector()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'events.jsonl'
+            store = EventStore(path)
+            try:
+                store.write(detector.process_query(DNSRecord('live.example.org')), origin='live')
+                store.write(detector.process_query(DNSRecord('offline.example.org')))
+                self.assertEqual([e['domain'] for e in recent_events(path, limit=1, origin='live')],
+                                 ['live.example.org'])
+            finally:
+                for handler in list(store.logger.handlers):
+                    handler.close()
+                    store.logger.removeHandler(handler)
+
+    def test_local_capture_emits_only_queries_from_adapter_addresses(self):
+        from scapy.all import DNS, DNSQR, IP, UDP
+        from packet_input import capture_records
+
+        local, other = '192.0.2.10', '192.0.2.20'
+        adapter = SimpleNamespace(ips={4: [local]})
+        packets = [IP(src=source, dst='192.0.2.53') / UDP(sport=12000, dport=53)
+                   / DNS(qd=DNSQR(qname='example.org')) for source in (local, other)]
+
+        def sniff(*, prn, **kwargs):
+            for packet in packets:
+                prn(packet)
+
+        records = []
+        with (patch('scapy.all.conf') as config,
+              patch('scapy.interfaces.resolve_iface', return_value=adapter),
+              patch('scapy.all.sniff', side_effect=sniff)):
+            config.use_pcap = True
+            capture_records(records.append, packet_count=2, local_only=True)
+        config.L2listen.assert_called_once_with(iface=adapter, filter='port 53', promisc=False)
+        self.assertEqual([record.src_ip for record in records], [local])
 
 
 if __name__ == '__main__':

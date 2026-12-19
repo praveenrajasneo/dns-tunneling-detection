@@ -20,11 +20,14 @@ class EventStore:
             handler.setFormatter(logging.Formatter('%(message)s'))
             self.logger.addHandler(handler)
 
-    def write(self, result):
-        self.logger.info(json.dumps(asdict(result), allow_nan=False))
+    def write(self, result, *, origin=None):
+        event = asdict(result)
+        if origin is not None:
+            event['origin'] = origin
+        self.logger.info(json.dumps(event, allow_nan=False))
 
 
-def recent_events(path=None, limit=500):
+def recent_events(path=None, limit=500, *, origin=None):
     path = Path(path) if path else ROOT / 'logs' / 'events.jsonl'
     if not path.exists():
         return []
@@ -34,11 +37,15 @@ def recent_events(path=None, limit=500):
         stream.seek(max(0, size - 2_000_000))
         if size > 2_000_000:
             stream.readline()
-        lines = stream.read().splitlines()[-limit:]
+        lines = stream.read().splitlines()
     events = []
-    for line in lines:
+    for line in reversed(lines):
+        if len(events) >= limit:
+            break
         try:
-            events.append(json.loads(line))
+            event = json.loads(line)
+            if origin is None or event.get('origin') == origin:
+                events.append(event)
         except (ValueError, UnicodeError):
             continue  # A concurrently written final line will arrive at the next refresh.
-    return events
+    return list(reversed(events))

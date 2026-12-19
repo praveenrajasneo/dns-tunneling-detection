@@ -24,6 +24,7 @@ def build(repository=None):
     files += [ROOT / name for name in ('README.md', 'PAPER_ALIGNMENT.md', 'IMPLEMENTATION.md',
                                       'requirements.txt', 'requirements-core.txt', '.gitignore')]
     files += list((ROOT / '.streamlit').glob('*.toml'))
+    files += list((ROOT / 'windows').glob('*.cs'))
     # Measured tables and prose only: no datasets, fitted models or packet records.
     for relative in ('real_validation/pooled_results.csv', 'real_validation/ACTUAL_RESULTS.md',
                      'paper_experiment/measured_results.csv', 'paper_experiment/SYNTHETIC_REPORT.md',

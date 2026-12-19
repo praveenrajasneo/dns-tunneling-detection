@@ -74,21 +74,47 @@ def records_from_pcap(path):
 
 
 def capture_records(emit, interface=None, filter_str='port 53', packet_count=0,
-                    duration=None):
+                    duration=None, *, stop_event=None, on_started=None, local_only=False):
+    import os
     import time
     from scapy.all import conf, sniff
+    from scapy.interfaces import resolve_iface
+
+    if stop_event is not None and stop_event.is_set():
+        return 0
+    if os.name == 'nt' and local_only and not conf.use_pcap:
+        raise RuntimeError('Npcap is required for Windows DNS monitoring.')
+    socket_options = {'iface': interface, 'filter': filter_str}
+    local_addresses = None
+    if local_only:
+        adapter = resolve_iface(interface or conf.iface)
+        local_addresses = {address.split('%', 1)[0] for addresses in adapter.ips.values()
+                           for address in addresses if address not in ('0.0.0.0', '::')}
+        if not local_addresses:
+            raise RuntimeError('The selected adapter has no local IP address. Choose an active adapter.')
+        socket_options.update(iface=adapter, promisc=False)
+
     pairer = Pairer()
     observed = 0
     def handle(packet):
         nonlocal observed
         observed += 1
         for record in pairer.add(packet):
+            emit_local(record)
+
+    def emit_local(record):
+        if local_addresses is None or record.src_ip.split('%', 1)[0] in local_addresses:
             emit(record)
+
     try:
         # Keep a single capture socket open across flush intervals.
-        with conf.L2listen(iface=interface, filter=filter_str) as socket:
+        with conf.L2listen(**socket_options) as socket:
+            if on_started is not None:
+                on_started()
             deadline = time.monotonic() + duration if duration is not None else float('inf')
             while packet_count == 0 or observed < packet_count:
+                if stop_event is not None and stop_event.is_set():
+                    break
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     break
@@ -96,8 +122,8 @@ def capture_records(emit, interface=None, filter_str='port 53', packet_count=0,
                       timeout=min(0.5, remaining),
                       count=packet_count-observed if packet_count else 0)
                 for record in pairer.flush(time.time()):
-                    emit(record)
+                    emit_local(record)
     finally:
         for record in pairer.flush():
-            emit(record)
+            emit_local(record)
     return observed

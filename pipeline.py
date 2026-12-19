@@ -211,7 +211,8 @@ class DetectionPipeline:
         return results
 
     def process_live(self, interface: str = None, filter_str: str = "port 53",
-                     packet_count: int = 0, on_result=None):
+                     packet_count: int = 0, on_result=None, *, stop_event=None,
+                     on_started=None, local_only=False):
         """Passively capture query/response pairs and emit every query result."""
         from packet_input import capture_records
         def emit(record):
@@ -221,7 +222,8 @@ class DetectionPipeline:
             else:
                 logger.warning("[%s] %s score=%.4f mode=%s", result.label,
                                result.domain, result.fused_score, result.inference_mode)
-        capture_records(emit, interface, filter_str, packet_count)
+        capture_records(emit, interface, filter_str, packet_count, stop_event=stop_event,
+                        on_started=on_started, local_only=local_only)
 
     # ── Reporting ───────────────────────────────────────────
 

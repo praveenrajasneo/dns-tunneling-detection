@@ -10,6 +10,7 @@ import streamlit as st
 from classifiers import load_meta, lstm_exists, models_exist
 from event_store import EventStore, recent_events
 from features import FEATURE_NAMES
+from live_monitor import LiveMonitor, capture_interfaces
 from pipeline import DetectionPipeline, DNSRecord
 
 ROOT = Path(__file__).resolve().parent
@@ -34,6 +35,8 @@ FEATURE_LABELS = (
 PAGES = ['Overview', 'Analyze traffic', 'Findings', 'Live monitor', 'Setup', 'Research']
 
 st.set_page_config(page_title='DNS Tunnel Observatory', page_icon=':material/dns:', layout='wide')
+if 'page' not in st.session_state and st.query_params.get('view') == 'live':
+    st.session_state['page'] = 'Live monitor'
 st.markdown('''
 <style>
 .block-container {max-width: 1280px; padding-top: 2.8rem; padding-bottom: 4rem;}
@@ -78,6 +81,11 @@ with st.sidebar:
 
 def new_pipeline():
     return DetectionPipeline(fusion_threshold=threshold, use_lstm=use_lstm)
+
+
+@st.cache_resource
+def local_monitor():
+    return LiveMonitor()
 
 
 def save_analysis(results, source):
@@ -292,22 +300,49 @@ elif page == 'Findings':
 
 elif page == 'Live monitor':
     st.title('Live monitor')
-    st.write('Follow observations written to the local DNS log. Start a passive capture from a project terminal.')
-    with st.expander('How to start and stop capture'):
-        st.code('.\\.venv\\Scripts\\python.exe app.py monitor\n'
-                '# Optional: --interface "Wi-Fi" --count 100', language='powershell')
-        st.caption('Capture requires Npcap and permission to use the interface. Press Ctrl+C in the terminal to stop.')
-    follow = st.toggle('Refresh automatically', value=True)
+    st.write('Monitor DNS queries from this PC on the selected network adapter.')
+    monitor = local_monitor()
+    with st.expander('Capture requirements'):
+        st.write('Windows needs [Npcap](https://npcap.com/#download) and permission to capture on the adapter. '
+                 'The monitor reads standard DNS on port 53. Encrypted DNS uses a different protocol.')
+        st.caption('Monitoring continues while the local app is running. Use Stop monitoring before closing the dashboard.')
 
-    @st.fragment(run_every=0.5 if follow else None)
+    state, _ = monitor.status()
+    busy = state in ('Starting', 'Monitoring', 'Stopping')
+    with st.container(border=True):
+        try:
+            adapters = capture_interfaces()
+        except Exception:
+            adapters = {}
+        adapter = st.selectbox('Network adapter', [None, *adapters], disabled=busy,
+                               format_func=lambda item: adapters[item] if item else 'System default')
+        start, stop = st.columns(2)
+        if start.button('Start monitoring', type='primary', disabled=busy):
+            monitor.start(adapter, threshold, use_lstm)
+            st.rerun()
+        if stop.button('Stop monitoring', disabled=not busy or state == 'Stopping'):
+            monitor.stop()
+            st.rerun()
+
+    @st.fragment(run_every=1 if busy else None)
     def live_view():
-        events = recent_events(limit=50)
+        current, error = monitor.status()
+        if busy and current in ('Stopped', 'Capture unavailable'):
+            st.rerun(scope='app')
+        if error:
+            st.error(f'{current}. {error}')
+            st.caption('Check that Npcap is installed and that this app has capture permission, or choose a different adapter.')
+        elif current == 'Monitoring':
+            st.success('Monitoring local DNS traffic')
+        else:
+            st.info(current)
+        events = recent_events(limit=50, origin='live')
         if events:
-            st.caption(f'Showing the latest {len(events)} queries in the local log.')
+            st.caption(f'Showing the latest {len(events)} captured DNS queries.')
             metrics(events)
             traffic_table(list(reversed(events)), show_time=True)
-        else:
-            st.info('Waiting for DNS queries. Open the capture instructions to get started.')
+        elif current == 'Monitoring':
+            st.caption('Waiting for DNS queries on this adapter.')
     live_view()
 
 elif page == 'Setup':
