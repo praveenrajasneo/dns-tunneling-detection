@@ -1,36 +1,23 @@
-# Dataset files
-data/
-*.csv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+logs/
+tmp/
+dist/
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+output/
+payloads/
 *.pcap
 *.pcapng
-
-# Trained models (large files)
-models/*.h5
-models/*.pkl
-
-# Python cache
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.Python
-
-# Virtual environment
-venv/
-env/
+*.docx
+*.pdf
+*.zip
+results.csv
+queries.csv.txt
 .env
-
-# Jupyter notebooks checkpoints
-.ipynb_checkpoints/
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Outputs and logs
-outputs/
-*.log
-
-# IDE
-.vscode/
-.idea/
+.env.*
+.publish-stage/
