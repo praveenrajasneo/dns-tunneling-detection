@@ -19,7 +19,7 @@ See [PAPER_ALIGNMENT.md](PAPER_ALIGNMENT.md) for the benchmark and evidence mapp
 | LSTM | Existing two 64-unit layers, dropout .2, dense 32, batch normalization, 20-query input |
 | Fusion | .6 RF + .4 LSTM once both are available; HIGH at .75; existing MEDIUM cutoff .35 |
 | Event output | Rotating JSONL, 5 MB per file and three backups; records every risk branch |
-| Dashboard | Ordered pages, feature/rule evidence, CSV/JSON exports; live event polling every 500 ms |
+| Dashboard | Analysis forms, explanations for each verdict, searchable findings with CSV/JSON export, optional live refresh every 500 ms |
 
 The paper does not specify a medium-risk lower boundary. The existing .35
 implementation is retained and documented; HIGH uses the paper's .75 default.
@@ -78,15 +78,13 @@ model training was performed for this interface and packaging change.
   6,000 endpoints. The five source archives reconstructed the same subset hash.
 - Seven new regression tests cover capture pairing, timeout, observed timing,
   absent timing, inference status, sequence context, isolation and event storage.
-- Dashboard pages and query/list/export flows are checked with Streamlit AppTest.
+- Streamlit AppTest covers the analysis-to-findings workflow, including list input
+  and case-insensitive search. The redesigned overview and query form were
+  checked in Chrome.
 - Existing LSTM artifact successfully loaded on CPU; a 20-query smoke test
   reached genuine RF+LSTM fusion (both models produced probabilities).
 - PowerShell installer, setup, launcher and publisher are syntax-checked.
 - Distribution build records a per-file SHA-256 manifest and ZIP checksum.
-
-Browser preview could not connect to the loopback development server in this
-session, and Chrome automation was unavailable. Rendered appearance remains
-unverified; functional interaction checks passed through Streamlit AppTest.
 
 ## Publishing
 

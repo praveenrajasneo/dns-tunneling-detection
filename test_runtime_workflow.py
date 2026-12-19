@@ -115,6 +115,29 @@ class RuntimeWorkflowTests(unittest.TestCase):
                 handler.close()
                 store.logger.removeHandler(handler)
 
+    def test_dashboard_analyzes_a_list_and_filters_saved_findings(self):
+        from streamlit.testing.v1 import AppTest
+
+        with (patch('classifiers.models_exist', return_value=False),
+              patch('classifiers.lstm_exists', return_value=False),
+              patch('event_store.recent_events', return_value=[]),
+              patch('event_store.EventStore.write') as write_event):
+            app = AppTest.from_file(str(Path(__file__).with_name('dashboard.py')), default_timeout=15).run()
+            next(button for button in app.button if button.label == 'Analyze traffic').click().run()
+            self.assertEqual(app.radio(key='page').value, 'Analyze traffic')
+            self.assertEqual(app.title[0].value, 'Analyze traffic')
+            next(radio for radio in app.radio if radio.label == 'Input source').set_value('Domain list').run()
+            app.text_area[0].set_value('mail.example.org\nwww.google.com')
+            next(button for button in app.button if button.label == 'Analyze list').click().run()
+            self.assertEqual(write_event.call_count, 2)
+            self.assertEqual(len(app.dataframe[0].value), 2)
+
+            app.radio(key='page').set_value('Findings').run()
+            app.text_input[0].set_value('GOOGLE').run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.dataframe[0].value['Domain'].tolist(), ['www.google.com'])
+            self.assertEqual(app.dataframe[0].value['Verdict'].tolist(), ['Trusted domain'])
+
 
 if __name__ == '__main__':
     unittest.main()

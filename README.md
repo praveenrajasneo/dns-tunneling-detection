@@ -25,9 +25,11 @@ Training without `--dataset` creates a synthetic demonstration, not CIC evidence
 The source distribution contains no trained models; setup opens the app with
 clear readiness information and training commands.
 
-The dashboard workflow is **Overview → Setup → Analyze traffic → Live monitor →
-Findings → Research evidence**. The existing detailed research dashboard remains
-available with `streamlit run research_dashboard.py`.
+Start in **Analyze traffic** to check a single domain, paste a list, or upload a
+CSV or packet capture. **Findings** lets you search and export results, **Live monitor**
+tracks the local log, and **Setup** shows model status and training commands.
+The primary benchmark is available in **Research**. The detailed research dashboard
+is also available with `streamlit run research_dashboard.py`.
 The current application entry points are at the repository root. The original
 prototype is retained under `src/`.
 
